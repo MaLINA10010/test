@@ -84,7 +84,7 @@ for subnet in "${SUBNETS[@]}"; do
     echo -n "  -> $block_label ($block_num/$block_total) ... "
 
     # Флаг-файл: если появился — значит нашли живого
-    flag="/tmp/scan_found_$$_${block_num}"
+    flag="./scan_found_$$_${block_num}"
     rm -f "$flag"
 
     base_int=$(ip2int "$block_base")
