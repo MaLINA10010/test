@@ -83,30 +83,27 @@ for subnet in "${SUBNETS[@]}"; do
 
     echo -n "  -> $block_label ($block_num/$block_total) ... "
 
-    # Флаг-файл: если появился — значит нашли живого
-    flag="./scan_found_$$_${block_num}"
-    rm -f "$flag"
+    # Файлы-флаги: ip — кто ответил, flag — сигнал стоп
+    flag="./scan_flag_$$"
+    found_ip_file="./scan_ip_$$"
+    rm -f "$flag" "$found_ip_file"
 
     base_int=$(ip2int "$block_base")
 
     for host in $(seq 1 254); do
-      # Если уже нашли — не запускаем новые пинги
       [[ -f "$flag" ]] && break
 
       ip=$(int2ip $((base_int + host)))
 
       (
         if ping -W "$TIMEOUT" -c "$PING_COUNT" "$ip" &>/dev/null; then
-          # Атомарно создаём флаг (первый нашедший)
-          if [[ ! -f "$flag" ]]; then
-            echo "$ip" > "$flag"
-          fi
+          echo "$ip" > "$found_ip_file"
+          touch "$flag"
         fi
       ) &
 
       # Ограничиваем параллельность
       while (( $(jobs -rp | wc -l) >= PARALLEL )); do
-        # Проверяем флаг и во время ожидания
         [[ -f "$flag" ]] && break
         sleep 0.05
       done
@@ -114,17 +111,18 @@ for subnet in "${SUBNETS[@]}"; do
       [[ -f "$flag" ]] && break
     done
 
-    # Убиваем все оставшиеся фоновые пинги этого блока
+    # Убиваем оставшиеся фоновые пинги
     jobs -rp | xargs -r kill 2>/dev/null
     wait 2>/dev/null
 
     if [[ -f "$flag" ]]; then
-      found_ip=$(cat "$flag")
+      found_ip=$(cat "$found_ip_file" 2>/dev/null || echo "???")
       echo "[+] $found_ip — доступен → дальше"
       echo "$block_label  первый_ответ: $found_ip" >> "$OUTFILE"
-      rm -f "$flag"
+      rm -f "$flag" "$found_ip_file"
     else
       echo "[-] пусто"
+      rm -f "$flag" "$found_ip_file"
     fi
   done
 
